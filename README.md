@@ -88,7 +88,7 @@ and similar are removed first (`src/redact.ts`), but no filter catches everythin
     npm test
     npm start
 
-Each push starts the real BSManager on Windows and Ubuntu and tests an update and a broken
+Each push starts the real BSManager on Windows and Arch Linux and tests an update and a broken
 update (`test/smoke.mjs`). It uses GitHub's servers, not your settings.
 
 The loader is in `src/loader`, the part that runs inside BSManager in `src/mod`.

@@ -6,12 +6,51 @@ on:
 permissions:
   contents: read
 jobs:
-  test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-latest]
-    runs-on: ${{ matrix.os }}
+  arch:
+    name: Arch Linux
+    # GitHub has no Arch machines. Theirs only starts the container, all of our code runs in Arch.
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+      # Chromium's sandbox needs more rights than a container normally has
+      options: --privileged --shm-size=1g
+    timeout-minutes: 25
+    steps:
+      - name: Install packages
+        run: |
+          pacman -Syu --noconfirm --needed git nodejs npm procps-ng xorg-server-xvfb xorg-xauth imagemagick \
+            nss gtk3 alsa-lib mesa libxss libxtst ttf-dejavu
+          useradd -m tester
+          # the container shares the kernel of the machine, and that one blocks the sandbox
+          sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - uses: actions/checkout@v5
+      - name: Build and test
+        run: |
+          grep PRETTY_NAME /etc/os-release
+          chown -R tester: .
+          runuser -u tester -- env HOME=/home/tester sh -ec '
+            node --version
+            npm ci
+            npm run typecheck
+            npm test
+            npm run build'
+      - name: Real BSManager
+        # not as root, Chromium refuses that
+        run: |
+          runuser -u tester -- env HOME=/home/tester BSM_PLUS_HOME=/home/tester/bsm \
+            xvfb-run -a -s "-screen 0 1280x800x24" node test/smoke.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-Arch
+          path: smoke/
+          if-no-files-found: ignore
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
@@ -22,30 +61,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-
-      - name: Allow the sandbox (Ubuntu)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -q >/dev/null
-          sudo apt-get install -y xvfb imagemagick >/dev/null
-          echo "BSM_PLUS_HOME=$RUNNER_TEMP/bsm" >> "$GITHUB_ENV"
-          sudo tee /etc/apparmor.d/bsm-plus > /dev/null <<END
-          abi <abi/4.0>,
-          include <tunables/global>
-          profile bsm-plus "$RUNNER_TEMP/bsm/versions/*/bs-manager" flags=(unconfined) {
-            userns,
-          }
-          END
-          sudo apparmor_parser -r /etc/apparmor.d/bsm-plus
-
-      - name: Real BSManager (Linux)
-        if: runner.os == 'Linux'
-        run: xvfb-run -a -s "-screen 0 1280x800x24" node test/smoke.mjs
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-
-      - name: Setup and real BSManager (Windows)
-        if: runner.os == 'Windows'
+      - name: Setup and real BSManager
         shell: pwsh
         run: |
           node dist/bsm-plus.mjs setup
@@ -55,10 +71,9 @@ jobs:
           exit $LASTEXITCODE
         env:
           GITHUB_TOKEN: ${{ github.token }}
-
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots-${{ runner.os }}
+          name: screenshots-Windows
           path: smoke/
           if-no-files-found: ignore
