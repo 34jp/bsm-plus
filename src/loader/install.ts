@@ -70,7 +70,9 @@ export function applyMod(dir: string, version: string, modDir: string): void {
   };
   move("app.asar.unpacked", "_bsm.asar.unpacked");
   move("app.asar", "_bsm.asar");
-  move("app-update.yml", "app-update.yml.off"); // updates come from the loader
+  // Updates come from the loader. Without these two, BSManager's own updater turns itself off.
+  move("app-update.yml", "app-update.yml.off");
+  move("package-type", "package-type.off");
   if (!fs.existsSync(at("_bsm.asar"))) throw new Error("app.asar not found, BSManager is packed differently now");
 
   fs.rmSync(at("app"), { recursive: true, force: true });
