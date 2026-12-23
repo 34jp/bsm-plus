@@ -1,0 +1,11 @@
+{
+  "name": "bsm-plus",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "author": "34jp",
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/redact.test.ts"
+  }
+}
