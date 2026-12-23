@@ -1,0 +1,14 @@
+{
+  "label": "Sakura",
+  "name": "BSM+",
+  "logo": "bsm-plus.svg",
+  "accent": [
+    "#ff8fb8",
+    "#a78bfa"
+  ],
+  "background": [
+    "#24161e",
+    "#33202b",
+    "#4d3240"
+  ]
+}

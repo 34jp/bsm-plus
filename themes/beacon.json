@@ -1,0 +1,15 @@
+{
+  "label": "Beacon (high contrast)",
+  "name": "BSM+",
+  "logo": "beacon.svg",
+  "accent": [
+    "#ffe600",
+    "#00e5ff"
+  ],
+  "background": [
+    "#000000",
+    "#0b0b0b",
+    "#262626"
+  ],
+  "css": "#root .rounded-tl-lg.grow { box-shadow: -1px -1px 0 #ffffff; } #nav-bar .bg-main-color-3 { background-color: #ffffff; } #root .scrollbar-default::-webkit-scrollbar-thumb { background-color: #ffffff; } #root :focus-visible { outline: 2px solid #ffe600; outline-offset: -2px; }"
+}

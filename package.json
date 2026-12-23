@@ -1,11 +1,24 @@
 {
   "name": "bsm-plus",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "license": "GPL-3.0-only",
   "author": "34jp",
   "scripts": {
-    "test": "node --experimental-strip-types --test test/redact.test.ts"
+    "build": "node build.mjs",
+    "start": "npm run -s build && node dist/bsm-plus.mjs",
+    "setup": "npm run -s build && node dist/bsm-plus.mjs setup",
+    "typecheck": "tsc",
+    "test": "node --experimental-strip-types --test test/*.test.ts"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "electron": "^43.10.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
   }
 }

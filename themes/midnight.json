@@ -1,0 +1,14 @@
+{
+  "label": "Midnight",
+  "name": "BSM+",
+  "logo": "bsm-plus.svg",
+  "accent": [
+    "#7aa2ff",
+    "#ff7ab8"
+  ],
+  "background": [
+    "#0b0e17",
+    "#121726",
+    "#222a40"
+  ]
+}

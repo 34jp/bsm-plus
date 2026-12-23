@@ -1,0 +1,14 @@
+{
+  "label": "Garnet",
+  "name": "BSM+",
+  "logo": "bsm-plus.svg",
+  "accent": [
+    "#ff7a7a",
+    "#f0dba8"
+  ],
+  "background": [
+    "#1d080d",
+    "#2b0e15",
+    "#481a25"
+  ]
+}

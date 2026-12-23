@@ -1,0 +1,14 @@
+{
+  "label": "Ocean",
+  "name": "BSM+",
+  "logo": "bsm-plus.svg",
+  "accent": [
+    "#2dd4bf",
+    "#fb923c"
+  ],
+  "background": [
+    "#07191f",
+    "#0d262e",
+    "#1a3f4a"
+  ]
+}

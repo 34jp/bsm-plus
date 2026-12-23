@@ -1,0 +1,14 @@
+{
+  "label": "Drafting Table",
+  "name": "BSM+",
+  "logo": "bsm-plus.svg",
+  "accent": [
+    "#ffb454",
+    "#7fd4ff"
+  ],
+  "background": [
+    "#0a1c42",
+    "#102857",
+    "#1b3b78"
+  ]
+}

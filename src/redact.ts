@@ -46,12 +46,17 @@ const RULES: Rule[] = [
   ["GitHub Token", /\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "%GH_TOKEN%"],
   // also covers Equicord/Vencord logs: they carry normal Discord tokens
   ["Discord Token", /\bmfa\.[\w-]{20,}|\b[MNO][\w-]{22,27}\.[\w-]{6,7}\.[\w-]{25,}|dQw4w9WgXcQ:[A-Za-z0-9+\/=]+/g, "%DISCORD_TOKEN%"],
-  ["JWT", /\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/g, "%JWT%"],
-  ["Authorization", /\b(authorization["']?\s*[:=]\s*["']?(?:bearer|basic|token|bot)?\s*)(?!%)[^\s"',;]+/gi, (_m, p) => `${p}%SECRET%`],
-  ["Cookie", /\b((?:set-)?cookie["']?\s*[:=]\s*)(?!%).+/gi, (_m, p) => `${p}%COOKIE%`],
-  ["Secret", /((?:password|passwd|pwd|secret|token|api[_-]?key|steamguard|sessionid)["']?\s*[:=]\s*["']?)(?!%)[^\s"',;&]+/gi, (_m, p) => `${p}%SECRET%`],
-  ["Secret", /((?:^|\s)--?(?:password|token)\s+)(?!%)\S+/gi, (_m, p) => `${p}%SECRET%`],
-  ["Username", /((?:^|\s)--?(?:username|user)[\s=]+)(?!%)\S+/gi, (_m, p) => `${p}%USERNAME%`],
+  ["Oculus Token", /\b(?:FRL|OC)[\w-]{10,}/g, "%OCULUS_TOKEN%"],
+  ["JWT", /\bey[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/g, "%JWT%"],
+  ["Authorization", /\b(authorization\\*["']?\s*[:=]\s*)(?!\s*%).+/gi, (_m, p) => `${p}%SECRET%`],
+  ["Authorization", /\b(bearer\s+)(?!\s*%)[^\s"',;\\]+/gi, (_m, p) => `${p}%SECRET%`],
+  ["Cookie", /\b((?:set-)?cookie["']?\s*[:=]\s*)(?!\s*%).+/gi, (_m, p) => `${p}%COOKIE%`],
+  // "key": "value", also escaped inside other JSON, or key=value up to the next space
+  ["Secret", /((?:password|passwd|pwd|secret|token|api[_-]?key|steamguard|sessionid)\\*["']?\s*[:=]\s*)(\\*["'])(?!\s*%)[^\r\n]*?\2/gi, (_m, p, q) => `${p}${q}%SECRET%${q}`],
+  ["Secret", /((?:password|passwd|pwd|secret|token|api[_-]?key|steamguard|sessionid)\\*["']?\s*[:=]\s*)(?!\s*%|\\*["'])\S+/gi, (_m, p) => `${p}%SECRET%`],
+  ["Username", /((?:user_?name|account_?name|login)\\*["']?\s*[:=]\s*)(\\*["'])(?!\s*%)[^\r\n]*?\2/gi, (_m, p, q) => `${p}${q}%USERNAME%${q}`],
+  ["Secret", /((?:^|\s)--?(?:password|token)\s+)(?!\s*%)\S+/gi, (_m, p) => `${p}%SECRET%`],
+  ["Username", /((?:^|\s)--?(?:username|user)[\s=]+)(?!\s*%)\S+/gi, (_m, p) => `${p}%USERNAME%`],
   ["URL Login", /(\b[a-z][a-z0-9+.-]*:\/\/)[^\/\s:@]+:[^\/\s@]+@/gi, (_m, p) => `${p}%LOGIN%@`],
   ["Email", /[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/gi, "%EMAIL%"],
   // C:\Users\name, C:/Users/name, C:\\Users\\name, /home/name, /Users/name

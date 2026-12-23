@@ -1,0 +1,14 @@
+{
+  "label": "Frost Slate",
+  "name": "BSM+",
+  "logo": "bsm-plus.svg",
+  "accent": [
+    "#a5e6fa",
+    "#f3e08a"
+  ],
+  "background": [
+    "#171c21",
+    "#222930",
+    "#394550"
+  ]
+}

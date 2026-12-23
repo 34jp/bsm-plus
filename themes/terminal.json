@@ -1,0 +1,15 @@
+{
+  "label": "Terminal",
+  "name": "bsm+",
+  "logo": "bsm-plus.svg",
+  "accent": [
+    "#4ade80",
+    "#facc15"
+  ],
+  "background": [
+    "#050805",
+    "#0b110c",
+    "#1a281d"
+  ],
+  "css": "#root { font-family: ui-monospace, 'JetBrains Mono', monospace; }"
+}

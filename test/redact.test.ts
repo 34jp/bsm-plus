@@ -25,3 +25,22 @@ test("harmless text stays", () => {
   const s = "8.8.8.8 1.1.1.1 1.39.1 12:34:56 std::string";
   assert.equal(redact(s), s);
 });
+
+test("secrets in other forms", () => {
+  const leaks: [string, RegExp][] = [
+    [String.raw`{\"password\":\"hunter22\",\"access_token\":\"abcdef\"}`, /hunter22|abcdef/],
+    ["password: 'my pass word'", /pass word/],
+    ["password=ab&cd,ef", /cd,ef/],
+    ["Authorization: OAuth abcdef", /abcdef/],
+    ["got Bearer abcdef", /abcdef/],
+    ["eyAiYWxnIjoi" + "x".repeat(9) + "." + "y".repeat(12) + "." + "z".repeat(12), /yyy|zzz/],
+    ["login FRLabcdefghijkl and OCabcdefghijkl", /abcdefgh/],
+    ['{"username":"steamguy77"}', /steamguy77/],
+  ];
+  for (const [text, leak] of leaks) assert.doesNotMatch(redact(text), leak, text);
+});
+
+test("redacting twice changes nothing", () => {
+  const once = redact(String.raw`{"token":"abc"} password=x Authorization: Bearer y C:\Users\max\a`);
+  assert.equal(redact(once), once);
+});

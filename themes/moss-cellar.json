@@ -1,0 +1,14 @@
+{
+  "label": "Moss Cellar",
+  "name": "BSM+",
+  "logo": "bsm-plus.svg",
+  "accent": [
+    "#a9cf86",
+    "#ff927a"
+  ],
+  "background": [
+    "#12160d",
+    "#1c2214",
+    "#333d25"
+  ]
+}

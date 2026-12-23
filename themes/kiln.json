@@ -1,0 +1,14 @@
+{
+  "label": "Kiln",
+  "name": "BSM+",
+  "logo": "kiln.svg",
+  "accent": [
+    "#ff8a4c",
+    "#7fd1c4"
+  ],
+  "background": [
+    "#1a110d",
+    "#281a13",
+    "#432c20"
+  ]
+}

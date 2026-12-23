@@ -1,0 +1,15 @@
+{
+  "label": "Pitch Black (OLED)",
+  "name": "BSM+",
+  "logo": "pitch-black.svg",
+  "accent": [
+    "#a08bff",
+    "#c6f24e"
+  ],
+  "background": [
+    "#000000",
+    "#000000",
+    "#161616"
+  ],
+  "css": "#root .rounded-tl-lg.grow { box-shadow: -1px -1px 0 #2a2a2a; } #root .scrollbar-default::-webkit-scrollbar-thumb { background-color: #3a3a3a; }"
+}
