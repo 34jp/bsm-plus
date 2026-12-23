@@ -41,6 +41,14 @@ export function dataDir(env = process.env): string {
   return path.join(env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share"), "bsm-plus");
 }
 
+/** BSManager's settings for BSM+. The same folder as "userData" in the mod. */
+export function userDataDir(env = process.env): string {
+  const base = env.BSM_PLUS_HOME || (process.platform === "win32"
+    ? env.APPDATA || path.join(os.homedir(), "AppData", "Roaming")
+    : env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"));
+  return path.join(base, "bsm-plus");
+}
+
 export function files(dir: string) {
   return {
     state: path.join(dir, "state.json"),

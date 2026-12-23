@@ -33,7 +33,7 @@ async function server(t: TestContext, answers: Record<string, unknown>): Promise
 }
 
 const deb = (digest?: string) => ({
-  name: "bs-manager_1.5.0_amd64.deb", browser_download_url: "http://example.invalid/a.deb", size: DEB.length, digest,
+  name: process.platform === "win32" ? "bs-manager-1.5.0-x64.nsis.7z" : "bs-manager_1.5.0_amd64.deb", browser_download_url: "http://example.invalid/a.deb", size: DEB.length, digest,
 });
 
 test("the latest release is found with its .deb and checksum", async (t) => {
@@ -59,9 +59,9 @@ test("a release without a usable checksum is refused", async (t) => {
   }
 });
 
-test("a release without a .deb is refused", async (t) => {
+test("a release without a file for this system is refused", async (t) => {
   await server(t, { [`${RELEASES}/latest`]: { tag_name: "v1.5.0", assets: [] } });
-  await assert.rejects(findRelease(), /has no \.deb file/);
+  await assert.rejects(findRelease(), /has no file for this system/);
 });
 
 test("a tag that is not a version is refused", async (t) => {

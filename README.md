@@ -5,11 +5,23 @@ themes. It keeps working when BSManager updates, and goes back by itself if an u
 
 BSM+ is not affiliated with BSManager or Beat Saber.
 
-**Early version, 64-bit Linux only.** Windows is planned.
+**Early version** for 64-bit Windows and Linux.
 
 ## Install
 
-Needs [Node.js](https://nodejs.org) 22 or newer, `tar` and `xz`.
+Needs [Node.js](https://nodejs.org) 22 or newer and [Git](https://git-scm.com), on Linux also
+`tar` and `xz`. No admin rights are needed.
+
+**Windows**, in the command prompt (`cmd`):
+
+    git clone https://github.com/34jp/bsm-plus
+    cd bsm-plus
+    npm install
+    npm run setup
+
+Then start BSM+ from the start menu or the desktop.
+
+**Linux:**
 
     git clone https://github.com/34jp/bsm-plus
     cd bsm-plus
@@ -17,8 +29,10 @@ Needs [Node.js](https://nodejs.org) 22 or newer, `tar` and `xz`.
     npm run setup
     bsm-plus
 
-`npm run setup` adds the `bsm-plus` command to `~/.local/bin` and an entry to the app menu.
-Keep the folder, BSM+ runs from it. The first start downloads BSManager (about 130 MB).
+Keep the folder, BSM+ runs from it. The first start downloads BSManager (about 140 MB). On
+Windows a small console window shows the progress. It has to stay open and is minimized.
+
+To update BSM+ itself: `git pull`, `npm install`, `npm run setup`.
 
 A BSManager you already have is not changed. BSM+ uses its own copy and takes over the
 settings once, so it finds the same Beat Saber versions.
@@ -26,6 +40,8 @@ settings once, so it finds the same Beat Saber versions.
 ## Use
 
 Click the brush at the bottom left to change theme, name and logo.
+
+On Windows, use `node dist\bsm-plus.mjs` in the folder instead of `bsm-plus`.
 
 | Command | What it does |
 | --- | --- |
@@ -71,6 +87,9 @@ and similar are removed first (`src/redact.ts`), but no filter catches everythin
     npm run typecheck
     npm test
     npm start
+
+Each push starts the real BSManager on Windows and Ubuntu and tests an update and a broken
+update (`test/smoke.mjs`). It uses GitHub's servers, not your settings.
 
 The loader is in `src/loader`, the part that runs inside BSManager in `src/mod`.
 

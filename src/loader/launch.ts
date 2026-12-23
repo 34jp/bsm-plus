@@ -4,8 +4,12 @@ import path from "node:path";
 import { files, type Failure, type Health, MOD_VERSION, type Request } from "../shared.ts";
 import { readJson } from "../json.ts";
 import { versionDir } from "./install.ts";
+import { currentPackage, stableExe } from "./platform.ts";
 
 export type Outcome = { result: "healthy" | "closed" } | { result: "failed"; failure: Failure };
+
+// the first start on Windows waits for the virus scanner
+const START_TIMEOUT = process.platform === "win32" ? 120_000 : 60_000;
 
 interface Options {
   dir: string;
@@ -31,12 +35,12 @@ export function launch(o: Options): Promise<Outcome> {
   fs.rmSync(f.health, { force: true });
   fs.rmSync(f.request, { force: true });
 
-  const child = spawn(path.join(versionDir(o.dir, o.version), "bs-manager"), o.args, {
+  const child = spawn(path.join(versionDir(o.dir, o.version), currentPackage().exe), o.args, {
     stdio: ["ignore", "inherit", "pipe"],
     env: {
       ...process.env,
       BSM_PLUS_DIR: o.dir,
-      BSM_PLUS_LAUNCHER: process.env.BSM_PLUS_LAUNCHER ?? process.argv[1],
+      BSM_PLUS_LAUNCHER: process.platform === "win32" ? stableExe(o.dir) : process.env.BSM_PLUS_LAUNCHER ?? process.argv[1],
     },
   });
 
@@ -68,7 +72,7 @@ export function launch(o: Options): Promise<Outcome> {
         o.onHealthy?.();
       } else if (health && o.trial) {
         fail(health.kind ?? "mod-error", health.detail ?? "unknown");
-      } else if (o.trial && Date.now() - started > (o.timeoutMs ?? 60_000)) {
+      } else if (o.trial && Date.now() - started > (o.timeoutMs ?? START_TIMEOUT)) {
         fail("timeout", "BSManager did not finish starting");
       }
     };

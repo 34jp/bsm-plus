@@ -1,8 +1,10 @@
 /** Runs inside BSManager's Electron, right before BSManager itself. */
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { app, type BrowserWindow, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, nativeImage, session, shell } from "electron";
-import { files, type Health, isVersion, MOD_VERSION, type Request, type State } from "../shared.ts";
+import { dataDir, files, type Health, isVersion, MOD_VERSION, type Request, type State, userDataDir } from "../shared.ts";
+import { loaderInfo } from "../loader/platform.ts";
 import { readJson, writeJson } from "../json.ts";
 import { canStoreToken, hasToken, report, saveToken } from "./report.ts";
 import { isLogo, loadThemes, recolor } from "./themes.ts";
@@ -14,6 +16,9 @@ const launcher = process.env.BSM_PLUS_LAUNCHER;
 // Beat Saber is started from here and does not need to know any of this
 delete process.env.BSM_PLUS_DIR;
 delete process.env.BSM_PLUS_LAUNCHER;
+const isForward = process.env.BSM_PLUS_FORWARD === "1";
+delete process.env.BSM_PLUS_FORWARD;
+const isWindows = process.platform === "win32";
 
 let healthSent = false;
 function sendHealth(health: Health): void {
@@ -23,7 +28,7 @@ function sendHealth(health: Health): void {
 }
 
 function setupPaths(): void {
-  const userData = path.join(process.env.BSM_PLUS_HOME || app.getPath("appData"), "bsm-plus");
+  const userData = userDataDir();
   // First start: take over BSManager's settings, so it finds the same Beat Saber versions.
   const config = path.join(userData, "config.json");
   const original = path.join(app.getPath("appData"), "bs-manager", "config.json");
@@ -34,11 +39,22 @@ function setupPaths(): void {
   app.setPath("userData", userData);
   (app as unknown as { setAppPath(dir: string): void }).setAppPath(ORIGINAL); // exists, but has no type
   // Shortcuts have to start the loader, the folder of this version is deleted at some point.
-  if (launcher && path.isAbsolute(launcher)) app.setPath("exe", launcher);
+  // Not with setPath: on Windows, Chromium starts its own processes from that path.
+  if (launcher && path.isAbsolute(launcher)) {
+    const getPath = app.getPath.bind(app);
+    app.getPath = (name) => (name === "exe" ? launcher : getPath(name));
+  }
 
-  // bsmanager:// links stay with the original BSManager
-  const register = app.setAsDefaultProtocolClient.bind(app);
-  app.setAsDefaultProtocolClient = (protocol, ...rest) => protocol === "bsmanager" || register(protocol, ...rest);
+  // Links have to work after an update too, so Windows gets the path that stays the same.
+  const linkTarget: [string?, string[]?] = isWindows && launcher ? [launcher, []] : [];
+  const { setAsDefaultProtocolClient: add, removeAsDefaultProtocolClient: remove, isDefaultProtocolClient: has } = app;
+  app.setAsDefaultProtocolClient = (protocol) => {
+    // bsmanager:// links stay with the original BSManager if there is one
+    const taken = !isWindows || app.getApplicationNameForProtocol("bsmanager://") !== "";
+    return (protocol === "bsmanager" && taken) || add.call(app, protocol, ...linkTarget);
+  };
+  app.removeAsDefaultProtocolClient = (protocol) => remove.call(app, protocol, ...linkTarget);
+  app.isDefaultProtocolClient = (protocol) => has.call(app, protocol, ...linkTarget);
 
   if (loaderDir) {
     app.relaunch = () => writeJson(files(loaderDir).request, { action: "restart" } satisfies Request);
@@ -161,26 +177,40 @@ function setupIpc(): void {
   });
 }
 
+/** Windows starts BSManager directly for links and shortcuts. Let the loader do it instead. */
+function handOverToLoader(): boolean {
+  if (!isWindows || loaderDir || isForward) return false;
+  const info = readJson<{ node?: string; script?: string }>(loaderInfo(dataDir()), {});
+  if (!info.node || !info.script || !fs.existsSync(info.node) || !fs.existsSync(info.script)) return false;
+  spawn(info.node, [info.script, ...process.argv.slice(1)], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+  return true;
+}
+
 const windows = new Map<number, BrowserWindow>();
 
-try {
-  setupPaths();
-  setupIpc();
-  app.on("browser-window-created", (_event, window) => {
-    const { id } = window.webContents;
-    windows.set(id, window);
-    window.on("closed", () => windows.delete(id));
-  });
-  app.on("render-process-gone", (_event, _contents, details) => {
-    if (details.reason !== "clean-exit") sendHealth({ ok: false, kind: "crash", detail: `Window crashed: ${details.reason}` });
-  });
-  app.whenReady().then(() => {
-    session.defaultSession.registerPreloadScript({ type: "frame", id: "bsm-plus", filePath: path.join(__dirname, "preload.js") });
-  }).catch((e) => sendHealth({ ok: false, kind: "mod-error", detail: String(e?.stack ?? e) }));
+if (handOverToLoader()) app.exit();
+else startMod();
 
-  const { main } = JSON.parse(fs.readFileSync(path.join(ORIGINAL, "package.json"), "utf8"));
-  require(path.join(ORIGINAL, main));
-} catch (e) {
-  sendHealth({ ok: false, kind: "mod-error", detail: String((e as Error)?.stack ?? e) });
-  throw e;
+function startMod(): void {
+  try {
+    setupPaths();
+    setupIpc();
+    app.on("browser-window-created", (_event, window) => {
+      const { id } = window.webContents;
+      windows.set(id, window);
+      window.on("closed", () => windows.delete(id));
+    });
+    app.on("render-process-gone", (_event, _contents, details) => {
+      if (details.reason !== "clean-exit") sendHealth({ ok: false, kind: "crash", detail: `Window crashed: ${details.reason}` });
+    });
+    app.whenReady().then(() => {
+      session.defaultSession.registerPreloadScript({ type: "frame", id: "bsm-plus", filePath: path.join(__dirname, "preload.js") });
+    }).catch((e) => sendHealth({ ok: false, kind: "mod-error", detail: String(e?.stack ?? e) }));
+
+    const { main } = JSON.parse(fs.readFileSync(path.join(ORIGINAL, "package.json"), "utf8"));
+    require(path.join(ORIGINAL, main));
+  } catch (e) {
+    sendHealth({ ok: false, kind: "mod-error", detail: String((e as Error)?.stack ?? e) });
+    throw e;
+  }
 }

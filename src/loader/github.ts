@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { currentPackage } from "./platform.ts";
 import { isVersion, MOD_VERSION, UPSTREAM_REPO } from "../shared.ts";
 
 export interface Release {
@@ -27,8 +28,8 @@ export async function findRelease(tag = "latest"): Promise<Release> {
   const version = String(release.tag_name).replace(/^v/, "");
   if (!isVersion(version)) throw new Error(`Unknown version name: ${release.tag_name}`);
 
-  const asset = release.assets?.find((a: any) => /_amd64\.deb$/.test(a.name));
-  if (!asset) throw new Error(`BSManager ${version} has no .deb file`);
+  const asset = release.assets?.find((a: any) => currentPackage().asset.test(a.name));
+  if (!asset) throw new Error(`BSManager ${version} has no file for this system`);
 
   const sha256 = /^sha256:([0-9a-f]{64})$/.exec(asset.digest ?? "")?.[1];
   if (!sha256) throw new Error(`BSManager ${version} has no checksum, so it is not installed`);

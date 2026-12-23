@@ -1,0 +1,64 @@
+name: Test
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+      - name: Allow the sandbox (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q >/dev/null
+          sudo apt-get install -y xvfb imagemagick >/dev/null
+          echo "BSM_PLUS_HOME=$RUNNER_TEMP/bsm" >> "$GITHUB_ENV"
+          sudo tee /etc/apparmor.d/bsm-plus > /dev/null <<END
+          abi <abi/4.0>,
+          include <tunables/global>
+          profile bsm-plus "$RUNNER_TEMP/bsm/versions/*/bs-manager" flags=(unconfined) {
+            userns,
+          }
+          END
+          sudo apparmor_parser -r /etc/apparmor.d/bsm-plus
+
+      - name: Real BSManager (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1280x800x24" node test/smoke.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Setup and real BSManager (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          node dist/bsm-plus.mjs setup
+          if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\BSM+.lnk")) { throw "no shortcut" }
+          $env:BSM_PLUS_HOME = "$env:LOCALAPPDATA\bsm-plus-test"
+          node test/smoke.mjs
+          exit $LASTEXITCODE
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-${{ runner.os }}
+          path: smoke/
+          if-no-files-found: ignore

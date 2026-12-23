@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { applyMod, extractDebData, isInstalled, removeOldVersions, versionDir } from "../src/loader/install.ts";
+import { currentPackage } from "../src/loader/platform.ts";
 import { tempDir } from "./temp.ts";
 
 /** A minimal "ar" archive: 60 byte headers, contents padded to an even length. */
@@ -104,7 +105,7 @@ test("a version is installed when its program is there", async (t) => {
   const dir = await tempDir(t);
   fs.mkdirSync(versionDir(dir, "1.5.0"), { recursive: true });
   assert.equal(isInstalled(dir, "1.5.0"), false);
-  fs.writeFileSync(path.join(versionDir(dir, "1.5.0"), "bs-manager"), "");
+  fs.writeFileSync(path.join(versionDir(dir, "1.5.0"), currentPackage().exe), "");
   assert.equal(isInstalled(dir, "1.5.0"), true);
   assert.equal(isInstalled(dir, "1.5.1"), false);
   assert.equal(isInstalled(dir, undefined), false);
@@ -114,7 +115,7 @@ test("old versions are removed, the ones to keep stay", async (t) => {
   const dir = await tempDir(t);
   for (const v of ["1.0.0", "1.1.0", "1.2.0"]) {
     fs.mkdirSync(versionDir(dir, v), { recursive: true });
-    fs.writeFileSync(path.join(versionDir(dir, v), "bs-manager"), "");
+    fs.writeFileSync(path.join(versionDir(dir, v), currentPackage().exe), "");
   }
   removeOldVersions(dir, ["1.2.0", undefined, "1.1.0"]);
   assert.deepEqual(fs.readdirSync(path.join(dir, "versions")).sort(), ["1.1.0", "1.2.0"]);

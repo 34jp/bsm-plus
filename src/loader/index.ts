@@ -1,18 +1,22 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { compareVersions, dataDir, files, isVersion, MOD_VERSION, type Request, type State } from "../shared.ts";
+import { compareVersions, dataDir, files, isVersion, MOD_VERSION, type Request, type State, userDataDir } from "../shared.ts";
 import { readJson, writeJson } from "../json.ts";
 import { findRelease } from "./github.ts";
-import { applyMod, install, isInstalled, removeOldVersions, versionDir } from "./install.ts";
+import { applyMod, install, isInstalled, linkStable, removeOldVersions, versionDir } from "./install.ts";
 import { launch, type Outcome, takeRequest } from "./launch.ts";
+import { acquireLock } from "./lock.ts";
+import { currentPackage, loaderInfo } from "./platform.ts";
+import { setup } from "./setup.ts";
 
 const dir = dataDir();
 const f = files(dir);
 const here = import.meta.dirname;
 const modDir = path.join(here, "mod");
-const userData = path.join(process.env.BSM_PLUS_HOME || process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "bsm-plus");
+const userData = userDataDir();
+const isWindows = process.platform === "win32";
+let unlock = () => {};
 
 const CHECK_EVERY = 60 * 60 * 1000;
 const say = (text: string) => console.log(`[BSM+] ${text}`);
@@ -51,26 +55,6 @@ async function prepareUpdate(force: boolean): Promise<void> {
 const configFile = path.join(userData, "config.json");
 const configBackup = path.join(dir, "config.backup.json");
 
-interface Lock { pid: number; started: string }
-
-/** Pids are used again after a while, together with the start time they are unique. */
-function startTime(pid: number): string {
-  try {
-    return fs.readFileSync(`/proc/${pid}/stat`, "utf8").replace(/^.*\) /s, "").split(" ")[19];
-  } catch {
-    return "";
-  }
-}
-
-function lockedByOther(): boolean {
-  const lock = readJson<Lock | null>(f.lock, null);
-  return !!lock?.started && lock.pid !== process.pid && startTime(lock.pid) === lock.started;
-}
-
-function unlock(): void {
-  if (readJson<Lock | null>(f.lock, null)?.pid === process.pid) fs.rmSync(f.lock, { force: true });
-}
-
 /** Ubuntu and others only let programs with an AppArmor profile use Chromium's sandbox. */
 function checkSandbox(): void {
   const read = (file: string) => {
@@ -94,15 +78,23 @@ async function run(args: string[]): Promise<number> {
   checkSandbox();
   let state = getState();
 
-  // Already open: only pass on links and files, BSManager sends them to the open window.
-  if (lockedByOther() && isInstalled(dir, state.current)) {
-    spawn(path.join(versionDir(dir, state.current), "bs-manager"), args, { detached: true, stdio: "ignore" }).unref();
+  const release = await acquireLock(dir);
+  if (!release) {
+    // Already open: only pass on links and files, BSManager sends them to the open window.
+    if (!isInstalled(dir, state.current)) {
+      say("BSM+ is already starting.");
+      return 1;
+    }
+    spawn(path.join(versionDir(dir, state.current), currentPackage().exe), args, {
+      detached: true, stdio: "ignore", env: { ...process.env, BSM_PLUS_FORWARD: "1" },
+    }).unref();
     return 0;
   }
-  writeJson(f.lock, { pid: process.pid, started: startTime(process.pid) } satisfies Lock);
+  unlock = release;
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
     process.once(signal, () => { unlock(); process.exit(1); });
   }
+  if (isWindows) writeJson(loaderInfo(dir), { node: process.execPath, script: path.join(here, "bsm-plus.mjs") });
 
   // A new BSM+ gets a new chance with a version that failed before.
   if (state.bad && state.bad.kind !== "manual" && state.bad.mod !== MOD_VERSION) {
@@ -147,6 +139,7 @@ async function run(args: string[]): Promise<number> {
           ready: ready === version ? undefined : ready,
           bad: bad?.version === version ? undefined : bad,
         });
+        updateLink(version);
         say(`BSManager ${version} works`);
       },
     });
@@ -178,6 +171,15 @@ async function run(args: string[]): Promise<number> {
   return 0;
 }
 
+function updateLink(version: string): void {
+  if (!isWindows) return;
+  try {
+    linkStable(dir, version);
+  } catch (e) {
+    say(`Shortcuts still open the older version: ${(e as Error).message}`);
+  }
+}
+
 async function start(version: string, options: Omit<Parameters<typeof launch>[0], "dir" | "version">): Promise<Outcome> {
   try {
     applyMod(dir, version, modDir);
@@ -191,8 +193,14 @@ async function start(version: string, options: Omit<Parameters<typeof launch>[0]
 
 async function nextVersion(request: Request, state: State): Promise<string> {
   if (request.action === "try" && isVersion(request.version)) {
-    if (!isInstalled(dir, request.version)) await install(dir, await findRelease(request.version), progress());
-    return request.version;
+    if (isInstalled(dir, request.version)) return request.version;
+    try {
+      await install(dir, await findRelease(request.version), progress());
+      return request.version;
+    } catch (e) {
+      say(`${request.version} could not be downloaded: ${(e as Error).message}`);
+      return state.current!;
+    }
   }
   return isInstalled(dir, state.ready) ? state.ready : state.current!;
 }
@@ -208,31 +216,7 @@ function rollback(): number {
     bad: { version: current, mod: MOD_VERSION, kind: "manual", detail: "Rolled back by the user" },
   });
   say(`Back to BSManager ${previous}. ${current} is not installed again by itself.`);
-  return 0;
-}
-
-/** Adds the "bsm-plus" command and an entry in the app menu. */
-function setup(): number {
-  const command = path.join(os.homedir(), ".local", "bin", "bsm-plus");
-  fs.mkdirSync(path.dirname(command), { recursive: true });
-  const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
-  fs.writeFileSync(command, `#!/bin/sh\nBSM_PLUS_LAUNCHER="$0" exec ${quote(process.execPath)} ${quote(path.join(here, "bsm-plus.mjs"))} "$@"\n`);
-  fs.chmodSync(command, 0o755);
-
-  const share = process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share");
-  const entry = path.join(share, "applications", "bsm-plus.desktop");
-  fs.mkdirSync(path.dirname(entry), { recursive: true });
-  fs.writeFileSync(entry, `[Desktop Entry]
-Type=Application
-Name=BSM+
-Comment=BSManager with your own name, logo and look
-Exec="${command}" %u
-Icon=${path.join(here, "mod", "themes", "bsm-plus.svg")}
-Categories=Utility;Game;
-StartupWMClass=bsm-plus
-MimeType=x-scheme-handler/bsmanager;x-scheme-handler/beatsaver;x-scheme-handler/bsplaylist;x-scheme-handler/modelsaber;x-scheme-handler/web+bsmap;
-`);
-  say(`Done. Start it with "bsm-plus" or from the app menu.`);
+  updateLink(previous);
   return 0;
 }
 
@@ -250,12 +234,13 @@ const HELP = `Usage: bsm-plus [command]
   update      look for a new BSManager now
   rollback    go back to the version before
   status      show the installed versions
-  setup       add the command and the app menu entry`;
+  setup       add BSM+ to the app menu`;
 
 const [command, ...rest] = process.argv.slice(2);
 const commands: Record<string, () => number | Promise<number>> = {
   update: async () => { await prepareUpdate(true); return status(); },
-  rollback, status, setup,
+  rollback, status,
+  setup: () => { say(setup(here)); return 0; },
   help: () => { console.log(HELP); return 0; },
 };
 commands["--help"] = commands.help;

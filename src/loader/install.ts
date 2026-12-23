@@ -3,14 +3,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { files } from "../shared.ts";
-import { writeJson } from "../json.ts";
+import { retry, writeJson } from "../json.ts";
 import { download, type Release } from "./github.ts";
+import { currentPackage, stableDir } from "./platform.ts";
 
 const run = promisify(execFile);
 
 export const versionDir = (dir: string, version: string) => path.join(files(dir).versions, version);
 export const isInstalled = (dir: string, version?: string): version is string =>
-  !!version && fs.existsSync(path.join(versionDir(dir, version), "bs-manager"));
+  !!version && fs.existsSync(path.join(versionDir(dir, version), currentPackage().exe));
 
 /** A .deb is an "ar" archive. This copies data.tar.* out of it and returns its path. */
 export function extractDebData(deb: string, targetDir: string): string {
@@ -31,30 +32,39 @@ export function extractDebData(deb: string, targetDir: string): string {
   throw new Error("The .deb file has no data");
 }
 
+async function unpackDeb(archive: string, work: string): Promise<string> {
+  await run("tar", ["-xf", extractDebData(archive, work), "-C", work, "./opt/BSManager"]);
+  return path.join(work, "opt", "BSManager");
+}
+
+async function unpack7z(archive: string, work: string): Promise<string> {
+  const { path7za } = await import("7zip-bin"); // the tar in Windows 10 cannot read this format
+  const target = path.join(work, "app");
+  await run(path7za, ["x", archive, `-o${target}`, "-y", "-bso0", "-bsp0"], { windowsHide: true });
+  return target;
+}
+
 export async function install(dir: string, release: Release, onProgress?: (part: number) => void): Promise<void> {
-  if (process.platform !== "linux" || process.arch !== "x64") {
-    throw new Error("BSM+ can only install BSManager on 64-bit Linux for now");
-  }
+  currentPackage(); // stops on other systems before the download
   if (isInstalled(dir, release.version)) return;
 
   const f = files(dir);
   fs.mkdirSync(f.downloads, { recursive: true });
   const work = fs.mkdtempSync(path.join(f.downloads, `${release.version}-`));
   try {
-    const deb = path.join(work, "bs-manager.deb");
-    await download(release, deb, onProgress);
-    const data = extractDebData(deb, work);
-    await run("tar", ["-xf", data, "-C", work, "./opt/BSManager"]);
+    const archive = path.join(work, "bs-manager.package");
+    await download(release, archive, onProgress);
+    const unpacked = process.platform === "win32" ? await unpack7z(archive, work) : await unpackDeb(archive, work);
 
     fs.mkdirSync(f.versions, { recursive: true });
     const target = versionDir(dir, release.version);
     // another loader may have been faster
     if (!isInstalled(dir, release.version)) {
       fs.rmSync(target, { recursive: true, force: true });
-      fs.renameSync(path.join(work, "opt", "BSManager"), target);
+      retry(() => fs.renameSync(unpacked, target));
     }
   } finally {
-    fs.rmSync(work, { recursive: true, force: true });
+    fs.rmSync(work, { recursive: true, force: true, maxRetries: 10 });
   }
 }
 
@@ -66,7 +76,7 @@ export function applyMod(dir: string, version: string, modDir: string): void {
   const resources = path.join(versionDir(dir, version), "resources");
   const at = (name: string) => path.join(resources, name);
   const move = (from: string, to: string) => {
-    if (fs.existsSync(at(from))) fs.renameSync(at(from), at(to));
+    if (fs.existsSync(at(from))) retry(() => fs.renameSync(at(from), at(to)));
   };
   move("app.asar.unpacked", "_bsm.asar.unpacked");
   move("app.asar", "_bsm.asar");
@@ -75,7 +85,7 @@ export function applyMod(dir: string, version: string, modDir: string): void {
   move("package-type", "package-type.off");
   if (!fs.existsSync(at("_bsm.asar"))) throw new Error("app.asar not found, BSManager is packed differently now");
 
-  fs.rmSync(at("app"), { recursive: true, force: true });
+  fs.rmSync(at("app"), { recursive: true, force: true, maxRetries: 10 });
   fs.cpSync(modDir, at("app"), { recursive: true });
   writeJson(at("app/package.json"), {
     name: "bsm-plus",
@@ -87,7 +97,18 @@ export function applyMod(dir: string, version: string, modDir: string): void {
 
 export function removeOldVersions(dir: string, keep: (string | undefined)[]): void {
   for (const name of fs.existsSync(files(dir).versions) ? fs.readdirSync(files(dir).versions) : []) {
-    if (!keep.includes(name)) fs.rmSync(versionDir(dir, name), { recursive: true, force: true });
+    if (keep.includes(name)) continue;
+    try {
+      fs.rmSync(versionDir(dir, name), { recursive: true, force: true, maxRetries: 3 });
+    } catch {
+      // still in use, it goes the next time
+    }
   }
 }
 
+/** Points the "current" folder to this version. A junction needs no admin rights. */
+export function linkStable(dir: string, version: string): void {
+  const link = stableDir(dir);
+  fs.rmSync(link, { force: true, recursive: false, maxRetries: 3 });
+  fs.symlinkSync(versionDir(dir, version), link, "junction");
+}
